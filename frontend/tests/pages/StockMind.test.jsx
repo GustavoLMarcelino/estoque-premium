@@ -7,6 +7,9 @@ vi.mock('../../src/services/api.js', () => ({
   default: { get: vi.fn() },
 }));
 
+const ambiente = vi.hoisted(() => ({ demo: false }));
+vi.mock('../../src/utils/ambiente.js', () => ({ ehAmbienteDemo: () => ambiente.demo }));
+
 import api from '../../src/services/api.js';
 import RecomendacoesReposicao from '../../src/pages/stockmind/RecomendacoesReposicao.jsx';
 import DashboardInteligente from '../../src/pages/stockmind/DashboardInteligente.jsx';
@@ -189,6 +192,22 @@ describe('Dashboard Inteligente (por grupo)', () => {
     api.get.mockRejectedValue({ response: { data: { message: 'Previsão ainda não foi gerada.' } } });
     renderizar();
     await waitFor(() => expect(screen.getByText('Previsão ainda não foi gerada.')).toBeInTheDocument());
+  });
+
+  it('na produção diz que a previsão vem do histórico real', async () => {
+    renderizar();
+    expect(await screen.findByText(/a partir do histórico real de vendas/)).toBeInTheDocument();
+  });
+
+  it('no demo não fala em histórico real', async () => {
+    ambiente.demo = true;
+    try {
+      renderizar();
+      expect(await screen.findByText(/histórico fictício de vendas do ambiente de demonstração/)).toBeInTheDocument();
+      expect(screen.queryByText(/histórico real/)).not.toBeInTheDocument();
+    } finally {
+      ambiente.demo = false;
+    }
   });
 });
 

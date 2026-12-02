@@ -9,6 +9,7 @@ import { StockMindAPI, mensagemErroPrevisao } from '../../services/stockmind';
 import { KpiCard, Card, PrioridadeBadge } from './ui';
 import { formatarDemanda } from './formatar';
 import EstoqueParado from './EstoqueParado';
+import { ehAmbienteDemo } from '../../utils/ambiente';
 
 export default function DashboardInteligente() {
   const [previsao, setPrevisao] = useState(null);
@@ -177,7 +178,7 @@ export default function DashboardInteligente() {
       <EstoqueParado />
 
       <p className="mt-4 text-xs text-slate-400">
-        * Previsão calculada a partir do histórico real de vendas. Atualizada em: {new Date(previsao.gerado_em).toLocaleString('pt-BR')}
+        * Previsão calculada a partir do histórico {ehAmbienteDemo() ? 'fictício de vendas do ambiente de demonstração' : 'real de vendas'}. Atualizada em: {new Date(previsao.gerado_em).toLocaleString('pt-BR')}
       </p>
     </div>
   );

@@ -43,6 +43,8 @@ import { ToastProvider } from './components/ui/Toast';
 import { ConfirmProvider } from './components/ui/ConfirmDialog';
 import PwaUpdatePrompt from './components/PwaUpdatePrompt/PwaUpdatePrompt';
 import ReauthModal from './components/ReauthModal/ReauthModal';
+import DemoBanner from './components/DemoBanner/DemoBanner';
+import { ehAmbienteDemo } from './utils/ambiente';
 
 function RouteFallback() {
   return (
@@ -114,6 +116,11 @@ export function PublicOnly({ children }) {
   return isAuthed() ? <Navigate to={primeiraRotaPermitida() || '/home'} replace /> : children;
 }
 
+/** "/" é a landing da loja (contatos reais); no ambiente de demonstração vai direto ao login. */
+export function Raiz() {
+  return ehAmbienteDemo() ? <Navigate to="/login" replace /> : <PremiumWrapper />;
+}
+
 function Logout() {
   useEffect(() => {
     localStorage.removeItem('usuarioLogado');
@@ -167,7 +174,7 @@ function AppShell() {
         <Suspense fallback={<RouteFallback />}>
         <Routes>
           {/* 🔓 Públicas */}
-          <Route path="/" element={<PremiumWrapper />} />
+          <Route path="/" element={<Raiz />} />
           {/* Compat: link antigo /premium → raiz */}
           <Route path="/premium" element={<Navigate to="/" replace />} />
           <Route
@@ -293,6 +300,7 @@ export default function App() {
         </BrowserRouter>
         <PwaUpdatePrompt />
         <ReauthModal />
+        <DemoBanner />
       </ConfirmProvider>
     </ToastProvider>
   );
