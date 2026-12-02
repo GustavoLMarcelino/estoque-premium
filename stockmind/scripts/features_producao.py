@@ -59,6 +59,16 @@ def intervalos_de_cobertura(excel_ini, excel_fim, inicio_producao, fim):
     return intervalos
 
 
+def intervalos_so_producao(inicio_producao, fim):
+    """Modo sem Excel (ambiente de demonstração): a única fonte é o banco
+    apontado, coberto da primeira movimentação até o mês previsto. Sem
+    movimentação, nada é coberto (todo mês é faltante, não venda zero)."""
+    if inicio_producao is None:
+        return []
+    ini = inicio_producao.normalize()
+    return [(ini, fim)] if ini < fim else []
+
+
 def fracao_coberta(mes, intervalos):
     inicio, fim = mes, mes + pd.DateOffset(months=1)
     dias = sum(max(0, (min(fim, b) - max(inicio, a)).days) for a, b in intervalos)

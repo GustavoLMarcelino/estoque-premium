@@ -79,8 +79,17 @@ DECISÕES DE DESIGN (leia antes de alterar):
    emEstoqueDe() de estoqueResumo.routes.js — em_estoque é um cache que
    costuma vir NULL; o saldo real vem de qtd_inicial+entradas-saidas.
    Ler só em_estoque zerava o estoque de todo produto sem esse cache.
+
+7. MODO DEMONSTRAÇÃO (--sem-excel --saida-dir DIR): para o banco fictício
+   premium_demo. Ignora os CSVs do Excel (histórico REAL da loja) e monta as
+   features só com as movimentações do banco apontado; os modelos são os
+   mesmos *_producao.pkl. Os dois parâmetros andam JUNTOS (ler_argumentos
+   recusa um sem o outro): sem Excel na pasta padrão sobrescreveria a
+   previsão que a produção lê; com Excel fora dela levaria venda real
+   para o demo.
 """
 
+import argparse
 import json
 import os
 import sys
@@ -107,6 +116,7 @@ from features_producao import (
     descrever_lacuna,
     dias_cobertos_na_janela,
     intervalos_de_cobertura,
+    intervalos_so_producao,
 )
 from ultima_venda import ultima_venda_historica, ultimas_vendas_historico
 from reposicao import (
@@ -120,6 +130,7 @@ from reposicao import (
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")  # erros do argparse saem aqui
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 MODELOS_DIR = BASE_DIR / "modelos"
@@ -316,7 +327,7 @@ def vendas_por_subgrupo(historico, inicio=None, fim=None):
     return {chave: float(q) for chave, q in soma.items() if q > 0}
 
 
-def gerar_payload(produtos, movimentos, agora, inicio_producao):
+def gerar_payload(produtos, movimentos, agora, inicio_producao, sem_excel=False):
     linha("2. CLASSIFICAR PRODUTOS ATIVOS EM GRUPOS (categoria, amperagem, tecnologia, polaridade, caixa)")
     mes_previsto = pd.Timestamp(year=agora.year, month=agora.month, day=1)
     print(f"Mês previsto (janela de {HORIZONTE_DIAS} dias): {mes_previsto.strftime('%Y-%m')}")
@@ -339,23 +350,31 @@ def gerar_payload(produtos, movimentos, agora, inicio_producao):
                   f"[{int(p['id'])}] {nome}")
 
     # ------------------------------------------------------------------
-    linha("3. HISTÓRICO — EXCEL (todo) + PRODUÇÃO (movimentações reais)")
-    historico_excel, excel_ini, excel_fim = carregar_historico_excel()
-    intervalos = intervalos_de_cobertura(excel_ini, excel_fim, inicio_producao, mes_previsto)
-    # onde o Excel tem dado, ele vale: produção só depois do fim da planilha
-    depois_do_excel = pd.to_datetime(movimentos["data_movimentacao"]) >= excel_fim.normalize() + pd.Timedelta(days=1)
-    historico_producao = carregar_historico_producao(movimentos[depois_do_excel], classe_por_id)
-    print(f"Linhas subgrupo x mês — Excel: {len(historico_excel)} | Produção: {len(historico_producao)}")
-    print(f"Cobertura de dados: Excel {excel_ini.date()} a {excel_fim.date()}; produção desde "
-          f"{inicio_producao.date() if inicio_producao is not None else 'nunca'}.")
-    for (_, fim_a), (ini_b, _) in zip(intervalos, intervalos[1:]):
-        print(f"  LACUNA sem dado de {fim_a.date()} a {(ini_b - pd.Timedelta(days=1)).date()} — tratada como "
-              "faltante (NaN), não como venda zero.")
-    historico = (
-        pd.concat([historico_excel, historico_producao], ignore_index=True)
-        .groupby(COLUNAS_SUBGRUPO + ["mes"], as_index=False)["quantidade"]
-        .sum()
-    )
+    if sem_excel:
+        linha("3. HISTÓRICO — SÓ O BANCO APONTADO (modo demonstração, sem Excel)")
+        intervalos = intervalos_so_producao(inicio_producao, mes_previsto)
+        historico = carregar_historico_producao(movimentos, classe_por_id)
+        print(f"Linhas subgrupo x mês — Banco: {len(historico)}")
+        print(f"Cobertura de dados: banco desde "
+              f"{inicio_producao.date() if inicio_producao is not None else 'nunca'}.")
+    else:
+        linha("3. HISTÓRICO — EXCEL (todo) + PRODUÇÃO (movimentações reais)")
+        historico_excel, excel_ini, excel_fim = carregar_historico_excel()
+        intervalos = intervalos_de_cobertura(excel_ini, excel_fim, inicio_producao, mes_previsto)
+        # onde o Excel tem dado, ele vale: produção só depois do fim da planilha
+        depois_do_excel = pd.to_datetime(movimentos["data_movimentacao"]) >= excel_fim.normalize() + pd.Timedelta(days=1)
+        historico_producao = carregar_historico_producao(movimentos[depois_do_excel], classe_por_id)
+        print(f"Linhas subgrupo x mês — Excel: {len(historico_excel)} | Produção: {len(historico_producao)}")
+        print(f"Cobertura de dados: Excel {excel_ini.date()} a {excel_fim.date()}; produção desde "
+              f"{inicio_producao.date() if inicio_producao is not None else 'nunca'}.")
+        for (_, fim_a), (ini_b, _) in zip(intervalos, intervalos[1:]):
+            print(f"  LACUNA sem dado de {fim_a.date()} a {(ini_b - pd.Timedelta(days=1)).date()} — tratada como "
+                  "faltante (NaN), não como venda zero.")
+        historico = (
+            pd.concat([historico_excel, historico_producao], ignore_index=True)
+            .groupby(COLUNAS_SUBGRUPO + ["mes"], as_index=False)["quantidade"]
+            .sum()
+        )
     historico_grosso = historico.groupby(COLUNAS_GROSSA + ["mes"], as_index=False)["quantidade"].sum()
 
     # ------------------------------------------------------------------
@@ -386,7 +405,7 @@ def gerar_payload(produtos, movimentos, agora, inicio_producao):
     vendas_sku = mov_janela.groupby("produto_id")["quantidade"].sum().to_dict()
     ultima_venda_sku = mov.groupby("produto_id")["data_movimentacao"].max().dt.strftime("%Y-%m-%d").to_dict()
 
-    ultima_por_subgrupo, ultima_por_grosso = carregar_ultimas_vendas_excel()
+    ultima_por_subgrupo, ultima_por_grosso = ({}, {}) if sem_excel else carregar_ultimas_vendas_excel()
     skus = []
     for _, p in produtos.iterrows():
         pid = int(p["id"])
@@ -434,7 +453,27 @@ def gerar_payload(produtos, movimentos, agora, inicio_producao):
     return payload, len(sem_grupo)
 
 
-def main():
+def ler_argumentos(argv=None):
+    """Sem argumentos = produção (Excel + banco, saída em stockmind/saida/).
+    --sem-excel e --saida-dir só valem juntos (ver docstring, item 7)."""
+    parser = argparse.ArgumentParser(description="Gera a previsão do StockMind (previsao_atual.json).")
+    parser.add_argument("--sem-excel", action="store_true",
+                        help="ignora os CSVs do Excel; features só das movimentações do banco (modo demonstração)")
+    parser.add_argument("--saida-dir", type=Path, default=SAIDA_DIR,
+                        help="pasta do previsao_atual.json (padrão: stockmind/saida/, a que a produção lê)")
+    args = parser.parse_args(argv)
+    saida_padrao = args.saida_dir.resolve() == SAIDA_DIR.resolve()
+    if args.sem_excel and saida_padrao:
+        parser.error("--sem-excel exige --saida-dir fora de stockmind/saida/ (é a previsão que a produção lê).")
+    if not args.sem_excel and not saida_padrao:
+        parser.error("--saida-dir fora do padrão exige --sem-excel (senão o histórico real do Excel vai para lá).")
+    return args
+
+
+def main(argv=None):
+    args = ler_argumentos(argv)
+    if args.sem_excel:
+        print(f"MODO DEMONSTRAÇÃO: sem Excel, saída em {args.saida_dir}")
     linha("1. CONECTAR (leitura) E LER PRODUTOS/MOVIMENTAÇÕES REAIS")
     engine = montar_engine()
     produtos, movimentos, inicio_producao = carregar_dados_producao(engine)
@@ -449,10 +488,11 @@ def main():
     print(f"Produtos no pipeline após exclusões de negócio: {len(produtos)}")
     print(f"Linhas de SAIDA no histórico (produção): {len(movimentos)}")
 
-    payload, n_sem_grupo = gerar_payload(produtos, movimentos, datetime.now(timezone.utc), inicio_producao)
+    payload, n_sem_grupo = gerar_payload(produtos, movimentos, datetime.now(timezone.utc), inicio_producao,
+                                         sem_excel=args.sem_excel)
 
-    SAIDA_DIR.mkdir(parents=True, exist_ok=True)
-    caminho_saida = SAIDA_DIR / "previsao_atual.json"
+    args.saida_dir.mkdir(parents=True, exist_ok=True)
+    caminho_saida = args.saida_dir / "previsao_atual.json"
     with open(caminho_saida, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 

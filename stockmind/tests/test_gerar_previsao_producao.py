@@ -99,5 +99,60 @@ class UltimaVendaHistoricaNoJsonTest(unittest.TestCase):
         self.assertIsNone(sku["ultimaVendaHistoricoNivel"])
 
 
+class ModoSemExcelTest(unittest.TestCase):
+    """Ambiente de demonstração: nenhum CSV do Excel (venda real) pode ser lido."""
+
+    def gerar(self, movimentos, inicio_producao):
+        proibido = mock.Mock(side_effect=AssertionError("modo sem Excel leu o Excel"))
+        with mock.patch.object(gpp, "carregar_historico_excel", proibido), \
+                mock.patch.object(gpp, "carregar_ultimas_vendas_excel", proibido), \
+                mock.patch.object(gpp, "_ler_csvs_excel", proibido), \
+                mock.patch.object(gpp.joblib, "load", return_value=ModeloStub()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            payload, _ = gpp.gerar_payload(PRODUTOS, movimentos, AGORA, inicio_producao, sem_excel=True)
+        return payload["grupos"][0]
+
+    def test_demanda_vem_so_das_movimentacoes_do_banco(self):
+        # vendas de nov/2025 a out/2026 (banco desde 01/10/2025): mm6 e "mesmo mês do ano anterior" existem
+        datas = list(pd.date_range("2025-11-01", "2026-07-01", freq="MS") + pd.Timedelta(days=9))
+        datas += [TS("2026-08-10"), TS("2026-09-10"), TS("2026-10-10")]
+        movimentos = pd.DataFrame({
+            "produto_id": [1] * len(datas),
+            "quantidade": [20] * (len(datas) - 3) + [12, 18, 30],
+            "data_movimentacao": datas,
+        })
+        grupo = self.gerar(movimentos, TS("2025-10-01"))
+        self.assertAlmostEqual(grupo["demandaPrevista30d"], 20.0)  # mm3 = (12 + 18 + 30) / 3
+        self.assertIsNone(grupo["skus"][0]["ultimaVendaHistorico"])
+        self.assertEqual(grupo["skus"][0]["ultimaVenda"], "2026-10-10")
+
+    def test_banco_vazio_nao_inventa_previsao(self):
+        grupo = self.gerar(pd.DataFrame(columns=["produto_id", "quantidade", "data_movimentacao"]), None)
+        self.assertIsNone(grupo["demandaPrevista30d"])
+
+
+class ArgumentosTest(unittest.TestCase):
+    def recusa(self, argv):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            gpp.ler_argumentos(argv)
+
+    def test_sem_argumentos_e_producao(self):
+        args = gpp.ler_argumentos([])
+        self.assertFalse(args.sem_excel)
+        self.assertEqual(args.saida_dir, gpp.SAIDA_DIR)
+
+    def test_sem_excel_na_pasta_da_producao_e_recusado(self):
+        self.recusa(["--sem-excel"])
+        self.recusa(["--sem-excel", "--saida-dir", str(gpp.SAIDA_DIR)])
+
+    def test_pasta_fora_do_padrao_sem_o_modo_sem_excel_e_recusada(self):
+        self.recusa(["--saida-dir", "/tmp/demo-saida"])
+
+    def test_modo_demonstracao_completo_e_aceito(self):
+        args = gpp.ler_argumentos(["--sem-excel", "--saida-dir", "/tmp/demo-saida"])
+        self.assertTrue(args.sem_excel)
+        self.assertEqual(args.saida_dir, Path("/tmp/demo-saida"))
+
+
 if __name__ == "__main__":
     unittest.main()

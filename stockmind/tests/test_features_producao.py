@@ -14,6 +14,7 @@ from features_producao import (  # noqa: E402
     descrever_lacuna,
     fracao_coberta,
     intervalos_de_cobertura,
+    intervalos_so_producao,
 )
 
 TS = pd.Timestamp
@@ -109,6 +110,29 @@ class FeaturesSemLacunaTest(unittest.TestCase):
         self.assertAlmostEqual(f["mm3"], 30.0)  # (30 + 0 + 60) / 3: mês coberto sem venda é zero de verdade
         self.assertEqual(classificar_confianca(f), "alta")
         self.assertIsNone(descrever_lacuna(f))
+
+
+class SoProducaoTest(unittest.TestCase):
+    """Modo demonstração: sem Excel, a cobertura é só a do banco apontado."""
+
+    def test_cobre_da_primeira_movimentacao_ate_o_mes_previsto(self):
+        iv = intervalos_so_producao(TS("2023-12-02 10:15"), MES_PREVISTO)
+        self.assertEqual(iv, [(TS("2023-12-02"), MES_PREVISTO)])
+        self.assertAlmostEqual(fracao_coberta(TS("2023-12-01"), iv), 30 / 31)  # dia 1 sem dado
+        self.assertEqual(fracao_coberta(TS("2023-11-01"), iv), 0.0)
+
+    def test_banco_sem_movimentacao_nao_cobre_nada(self):
+        self.assertEqual(intervalos_so_producao(None, MES_PREVISTO), [])
+
+    def test_movimentacao_so_no_mes_previsto_nao_cobre_mes_completo(self):
+        self.assertEqual(intervalos_so_producao(TS("2026-11-02"), MES_PREVISTO), [])
+
+    def test_tres_anos_de_banco_dao_features_completas(self):
+        iv = intervalos_so_producao(TS("2023-11-01"), MES_PREVISTO)
+        f = calcular_features_por_grupo(historico(meses("2023-11-01", "2026-10-01", 20)), MES_PREVISTO, iv).loc[CHAVE]
+        self.assertAlmostEqual(f["mm3"], 20.0)
+        self.assertAlmostEqual(f["qty_mesmo_mes_ano_anterior"], 20.0)
+        self.assertEqual(classificar_confianca(f), "alta")
 
 
 if __name__ == "__main__":
