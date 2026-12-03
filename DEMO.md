@@ -67,6 +67,8 @@ O demo fica fora do ar durante o reset (alguns minutos). Se falhar no meio, bast
 
 Variáveis opcionais: `DEMO_ENV` (outro caminho para o `.env` do demo) e `PYTHON` (padrão `~/venv/bin/python`).
 
+**Atenção — Prisma é `devDependency`.** O reset e o deploy usam o binário `node_modules/.bin/prisma`, instalado pelo `npm ci` na raiz. Se o shell da EC2 (ou do CI) passar a ter `NODE_ENV=production` ou `npm config set omit=dev`, o `npm ci` deixa de instalar o Prisma. Aí o reset recusa ("não achei o Prisma") e o `npx prisma generate` do deploy tentaria baixar o pacote da internet. Antes de mudar isso, mover o `prisma` para `dependencies` (commit próprio).
+
 ### Por que o schema vem do Prisma e não de um dump da produção
 
 O plano era copiar o schema da produção com `mysqldump --no-data`, mas ele exige `SELECT` nas tabelas, e o usuário de leitura de schema não tinha (de propósito). Por isso o reset gera o DDL com `prisma migrate diff` a partir do `schema.mysql.prisma`, que é a fonte que o deploy usa.
