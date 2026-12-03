@@ -14,6 +14,16 @@ import { diaBRT, inicioDoDiaBRT } from '../src/utils/fusoBrasilia.js';
 const HOJE = '2026-12-03';
 const dados = gerarDadosDemo({ hoje: HOJE, senhaHash: 'hash-de-teste' });
 const r2 = (v) => Math.round(v * 100) / 100;
+// Map.groupBy só existe a partir do Node 21; o CI e a EC2 rodam Node 20 (.nvmrc).
+const agruparPor = (lista, chave) => {
+  const mapa = new Map();
+  for (const x of lista) {
+    const k = chave(x);
+    if (!mapa.has(k)) mapa.set(k, []);
+    mapa.get(k).push(x);
+  }
+  return mapa;
+};
 
 describe('trava — URL', () => {
   const ok = 'mysql://premium_demo:s3nh%40@premium-baterias-db.exemplo.rds.amazonaws.com:3306/premium_demo?sslaccept=strict';
@@ -110,8 +120,8 @@ describe('gerador — regras de negócio', () => {
   });
 
   it('pedido de Som: totais e comissão como o POST calcula, e baixa de estoque por item de produto', () => {
-    const itensPorPedido = Map.groupBy(dados.pedido_som_item, (i) => i.pedido_id);
-    const baixas = Map.groupBy(dados.movimentacoes_som.filter((m) => m.motivo?.startsWith('Pedido Som #')), (m) => m.motivo);
+    const itensPorPedido = agruparPor(dados.pedido_som_item, (i) => i.pedido_id);
+    const baixas = agruparPor(dados.movimentacoes_som.filter((m) => m.motivo?.startsWith('Pedido Som #')), (m) => m.motivo);
     for (const p of dados.pedido_som) {
       const itens = itensPorPedido.get(p.id);
       const produtos = itens.filter((i) => i.tipo === 'PRODUTO');
