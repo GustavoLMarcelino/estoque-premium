@@ -18,6 +18,12 @@ body {
   color: #111827;            /* texto escuro */
 }
 
+/* Ambiente de demonstração: o DemoBanner fixo no rodapé (32px + área segura
+   do iOS) não pode cobrir o fim da página. Só existe com html.demo-mode. */
+html.demo-mode body {
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
+}
+
 /* MUITO IMPORTANTE: remover o container fixo do template */
 #root {
   width: 100%;

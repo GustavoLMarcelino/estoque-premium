@@ -24,6 +24,10 @@ export DATABASE_URL="${U%%\?*}"
 
 Se o JSON sair errado, restaure o backup: `cp saida/previsao_atual_schema1_18-09.json saida/previsao_atual.json` (formato antigo: as telas pedem para regerar).
 
+## Modo demonstração (banco `premium_demo`)
+
+Para o ambiente de demonstração, o script roda com `--sem-excel --saida-dir <pasta do demo>`: ignora os CSVs do Excel (venda real) e monta as features só com as movimentações do banco apontado em `DATABASE_URL`, usando os mesmos `modelos/*_producao.pkl`. Os dois parâmetros só valem juntos: `--sem-excel` na pasta padrão (`saida/`, a que a produção lê) é recusado, e `--saida-dir` fora do padrão sem `--sem-excel` também. Quem chama é o `reset-demo.sh`.
+
 ## Atualizar o histórico do Excel na EC2
 
 O script lê `data/processed/treino.csv`, `teste.csv` e `recente.csv` (ignorados pelo git: não vêm no deploy, são copiados à mão). O fim da planilha define onde acaba a cobertura do Excel; o que não tem dado (nem Excel, nem sistema) é tratado como faltante, não como venda zero.

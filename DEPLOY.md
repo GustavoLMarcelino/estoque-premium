@@ -76,18 +76,20 @@ O comando executado na EC2:
 ```bash
 cd /var/www/estoque-premium \
   && git pull origin main \
+  && npm ci \
   && cd frontend && npm run build \
   && cd ../backend && npx prisma generate --schema=prisma/schema.mysql.prisma \
-  && pm2 restart estoque-premium
-sleep 5
-curl -fsS http://localhost:3000/api/health
+  && pm2 restart estoque-premium \
+  && sleep 5 && curl -fsS http://localhost:3000/api/health \
+  && pm2 restart estoque-premium-demo \
+  && sleep 5 && curl -fsS http://localhost:3001/api/health
 ```
 
-As duas últimas linhas são a conferência de saúde: se a API não responder depois de reiniciar, o job falha e o email de erro é enviado.
+Os `curl` são as conferências de saúde: se a API não responder depois de reiniciar, o job falha e o email de erro é enviado. A produção (porta 3000) reinicia e é conferida **antes** de o ambiente de demonstração (`estoque-premium-demo`, porta 3001, ver `DEMO.md`) ser tocado. Se só o demo falhar, a produção já está no ar com a versão nova, e o email de falha serve de aviso.
 
-Este é o script que está no `deploy.yml`. O que roda de fato na EC2 é o *forced command* do `authorized_keys` (ver [Segurança da chave SSH](#segurança-da-chave-ssh)), que precisa ser mantido idêntico a ele — inclusive a conferência de saúde.
+No `deploy.yml` o comando está numa linha só. O que roda de fato na EC2 é o *forced command* do `authorized_keys` (ver [Segurança da chave SSH](#segurança-da-chave-ssh)), que precisa ser mantido **idêntico** a essa linha, inclusive as conferências de saúde.
 
-Note que **não há `prisma migrate`** — o Prisma apenas regenera o client; nenhuma alteração estrutural é aplicada ao banco. E **não há `npm ci` nem `npm install`**: o deploy não instala dependências. Quando um commit traz uma biblioteca nova, ela precisa ser instalada à mão na EC2 — e é essa instalação manual que pode travar o deploy seguinte (ver [Deploy travado pelo package-lock.json](#deploy-travado-pelo-package-lockjson)).
+Note que **não há `prisma migrate`** — o Prisma apenas regenera o client; nenhuma alteração estrutural é aplicada ao banco. O `npm ci` instala exatamente o que o `package-lock.json` manda e nunca reescreve o arquivo, então biblioteca nova chega sozinha e não é preciso `npm install` à mão na EC2 (é essa instalação manual que travava o deploy, ver [Deploy travado pelo package-lock.json](#deploy-travado-pelo-package-lockjson)).
 
 Ao final, um email é enviado: em sucesso, com hash do commit, autor e horário; em falha, com link direto para os logs do run.
 
@@ -338,7 +340,7 @@ O campo só é preenchido quando há SQL pendente (ver [Liberação pontual](#li
 curl -fsS http://localhost:3000/api/health     # {"status":"ok","db":"connected",...}
 ```
 
-> **Pendência conhecida.** O conserto acima trata o sintoma. Enquanto o deploy não instalar as dependências sozinho, toda biblioteca nova exige `npm install` manual na EC2, e o lock pode ser alterado de novo. A correção definitiva é o script de deploy descartar a mudança do lock e rodar `npm ci` (que instala exatamente o que o lock manda e nunca o reescreve). Ela mexe no `deploy.yml` **e** no *forced command* do `authorized_keys`, então fica para uma janela dedicada de infraestrutura.
+> **Prevenção.** O deploy agora roda `npm ci`, que instala as dependências sozinho e nunca reescreve o lock, então não há motivo para `npm install` no servidor. Se alguém ainda rodar, o lock pode voltar a mudar e o conserto acima continua valendo.
 
 ---
 
@@ -346,13 +348,7 @@ curl -fsS http://localhost:3000/api/health     # {"status":"ok","db":"connected"
 
 Só necessário se o pipeline estiver indisponível. Requer chave pessoal na EC2.
 
-```bash
-cd /var/www/estoque-premium \
-  && git pull origin main \
-  && cd frontend && npm run build \
-  && cd ../backend && npx prisma generate --schema=prisma/schema.mysql.prisma \
-  && pm2 restart estoque-premium
-```
+Rodar o mesmo comando do pipeline (ver [`deploy.yml`](#deployyml--deploy-para-produção-ec2)), que também reinicia o ambiente de demonstração.
 
 > ⚠️ O deploy manual **contorna o guard**. Antes de rodá-lo, confirmar que todo `.sql` do repositório já foi aplicado no RDS.
 

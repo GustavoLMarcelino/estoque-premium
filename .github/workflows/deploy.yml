@@ -196,11 +196,12 @@ jobs:
           command_timeout: 20m
           # ATENÇÃO: a chave de deploy usa forced command na EC2 — o script
           # efetivamente executado é o do authorized_keys, que deve ser mantido
-          # idêntico a este (incluindo o healthcheck abaixo).
+          # IDÊNTICO a esta linha (comparar caractere a caractere).
+          # Ordem: a produção reinicia e passa no healthcheck (porta 3000) ANTES
+          # de o ambiente de demonstração ser tocado; se o demo (porta 3001)
+          # falhar, a produção já está no ar e o job falha só para avisar.
           script: |
-            cd /var/www/estoque-premium && git pull origin main && cd frontend && npm run build && cd ../backend && npx prisma generate --schema=prisma/schema.mysql.prisma && pm2 restart estoque-premium
-            sleep 5
-            curl -fsS http://localhost:3000/api/health
+            cd /var/www/estoque-premium && git pull origin main && npm ci && cd frontend && npm run build && cd ../backend && npx prisma generate --schema=prisma/schema.mysql.prisma && pm2 restart estoque-premium && sleep 5 && curl -fsS http://localhost:3000/api/health && pm2 restart estoque-premium-demo && sleep 5 && curl -fsS http://localhost:3001/api/health
 
       - name: Capturar horário do deploy
         id: meta

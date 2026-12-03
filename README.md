@@ -109,6 +109,7 @@ estoque-premium/
 | [docs/EDICAO_DE_VENDAS.md](docs/EDICAO_DE_VENDAS.md) | Ciclo de edição de venda: estorno seguro, ordem das validações, quinzena fechada |
 | [docs/DASHBOARD.md](docs/DASHBOARD.md) | Endpoints de agregação, definição de receita por linha e decisões de escopo do lucro |
 | [DEPLOY.md](DEPLOY.md) | Pipeline, guard de SQL manual, ritual de mudança de schema e rollback |
+| [DEMO.md](DEMO.md) | Ambiente de demonstração (dados fictícios): isolamento, logins, reset manual e implantação |
 | [backend/prisma/sql/APLICADOS.md](backend/prisma/sql/APLICADOS.md) | Ledger de SQL já aplicado no RDS — é o que destrava o deploy |
 
 ---
