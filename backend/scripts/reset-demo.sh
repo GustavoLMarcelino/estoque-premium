@@ -69,6 +69,10 @@ PORTA="${PORTA:-3001}"
 CA="$REPO/backend/prisma/rds-ca.pem"
 [[ -f "$CA" ]] || falhar "não achei o certificado do RDS em $CA."
 [[ -x "$PYTHON" ]] || falhar "não achei o Python do venv em $PYTHON (defina PYTHON)."
+# O binário instalado pelo npm ci, nunca `npx`: se faltasse, o npx baixaria
+# e rodaria um pacote da internet na hora.
+PRISMA="$REPO/node_modules/.bin/prisma"
+[[ -x "$PRISMA" ]] || falhar "não achei o Prisma em $PRISMA (rode npm ci na raiz do repositório)."
 
 exec 9>/tmp/reset-demo.lock
 flock -n 9 || falhar "já existe outro reset do demo rodando."
@@ -109,12 +113,12 @@ fi
 etapa "3. Recriando o schema do premium_demo"
 cd "$REPO/backend"
 SCHEMA=prisma/schema.mysql.prisma
-npx prisma migrate diff --from-schema-datasource "$SCHEMA" --to-empty --script > "$TMP/apagar.sql"
-npx prisma migrate diff --from-empty --to-schema-datamodel "$SCHEMA" --script > "$TMP/criar.sql"
+"$PRISMA" migrate diff --from-schema-datasource "$SCHEMA" --to-empty --script > "$TMP/apagar.sql"
+"$PRISMA" migrate diff --from-empty --to-schema-datamodel "$SCHEMA" --script > "$TMP/criar.sql"
 if grep -qE '^(DROP|ALTER)' "$TMP/apagar.sql"; then
-  npx prisma db execute --schema "$SCHEMA" --file "$TMP/apagar.sql"
+  "$PRISMA" db execute --schema "$SCHEMA" --file "$TMP/apagar.sql"
 fi
-npx prisma db execute --schema "$SCHEMA" --file "$TMP/criar.sql"
+"$PRISMA" db execute --schema "$SCHEMA" --file "$TMP/criar.sql"
 echo "Tabelas criadas: $(grep -c '^CREATE TABLE' "$TMP/criar.sql")"
 
 # ------------------------------------------------------------------ 4. seed
