@@ -40,3 +40,25 @@ jobs:
 
     - name: Build (Vite)
       run: npm run build
+
+  # A regra de reposição está em stockmind/scripts/reposicao.py e, duplicada,
+  # em backend/src/services/reposicaoAoVivo.js. O teste do backend compara o JS
+  # com a fixture gerada pelo Python; aqui se confere que a fixture commitada é
+  # a que o Python de agora gera (só precisa do numpy). Ver stockmind/RODAR_NA_EC2.md.
+  fixture-reposicao:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout do código
+      uses: actions/checkout@v4
+
+    - name: Setup Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.14'
+
+    - name: Instalar numpy (versão do stockmind/requirements.txt)
+      run: pip install "$(grep '^numpy==' stockmind/requirements.txt)"
+
+    - name: Conferir a fixture de paridade da reposição
+      run: python stockmind/scripts/gerar_fixture_reposicao.py --conferir

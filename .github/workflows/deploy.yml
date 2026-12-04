@@ -138,6 +138,19 @@ jobs:
       - name: Checar drift entre os schemas dev/prod
         run: node backend/scripts/check-schema-drift.mjs
 
+      # A fixture de paridade da reposição (backend/tests/fixtures/) tem de ser
+      # a que o Python de agora gera: senão o teste do backend compararia o JS
+      # com uma regra velha. Só precisa do numpy. Ver stockmind/RODAR_NA_EC2.md.
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Conferir a fixture de paridade da reposição
+        run: |
+          pip install "$(grep '^numpy==' stockmind/requirements.txt)"
+          python stockmind/scripts/gerar_fixture_reposicao.py --conferir
+
       # Testes criam seu próprio SQLite temporário (tests/setup.js) — não
       # precisam de env nem de banco externo.
       - name: Testes automatizados (backend)
@@ -167,7 +180,7 @@ jobs:
             Mensagem: ${{ github.event.head_commit.message }}
             Autor: ${{ github.actor }}
 
-            Veja qual verificação quebrou (lint, build do frontend, prisma validate ou testes):
+            Veja qual verificação quebrou (lint, build do frontend, prisma validate, fixture da reposição ou testes):
             https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
   deploy:

@@ -66,7 +66,7 @@ O JSON congela a **demanda** prevista do mês. Estoque, mínimo, compra sugerida
 
 Para isso o JSON leva, por grupo, `demandaPrevista30dExata` (sem arredondar) e `justificativaComplemento` (a parte da justificativa que não depende do estoque). JSON antigo, sem esses campos, é servido como está (estoque congelado) até o script rodar de novo.
 
-**A regra está em dois lugares.** `calcular_reposicao`, `distribuir_por_participacao`, `frase_estoque` e a ordem dos grupos em `scripts/reposicao.py` estão reescritas em JS no backend. Para as duas não divergirem, há uma fixture de paridade commitada em `backend/tests/fixtures/reposicao-paridade.json`, gerada pelo Python, e o teste do backend (roda no CI) exige que o JS produza exatamente o mesmo. Os testes Python não rodam no CI.
+**A regra está em dois lugares.** `calcular_reposicao`, `distribuir_por_participacao`, `frase_estoque` e a ordem dos grupos em `scripts/reposicao.py` estão reescritas em JS no backend. Para as duas não divergirem, há uma fixture de paridade commitada em `backend/tests/fixtures/reposicao-paridade.json`, gerada pelo Python, e o teste do backend (roda no CI) exige que o JS produza exatamente o mesmo. O CI também confere que a fixture commitada é a que o Python de agora gera (`gerar_fixture_reposicao.py --conferir`, só com o `numpy` instalado): no job `fixture-reposicao` do `ci-cd.yml` (PR e push) e no gate do `deploy.yml`, que barra o deploy se ela estiver desatualizada. A suíte de testes Python em si não roda no CI.
 
 Mudou alguma dessas funções ou as constantes de `reposicao.py` (no PC):
 
