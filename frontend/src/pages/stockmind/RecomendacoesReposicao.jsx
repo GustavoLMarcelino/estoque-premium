@@ -1,7 +1,7 @@
 // src/pages/stockmind/RecomendacoesReposicao.jsx
 import React, { useEffect, useMemo, useState } from 'react';
 import { Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
-import { StockMindAPI, mensagemErroPrevisao } from '../../services/stockmind';
+import { StockMindAPI, mensagemErroPrevisao, textoAtualizacao } from '../../services/stockmind';
 import { Card, PrioridadeBadge } from './ui';
 import { formatarDemanda } from './formatar';
 
@@ -257,8 +257,8 @@ export default function RecomendacoesReposicao() {
         * Previsão calculada a partir do histórico real de vendas — janela de 30 dias. A necessidade do grupo é
         demanda + estoque de segurança (soma dos mínimos); prioridade pela cobertura: Alta abaixo de{' '}
         {previsao.parametros.coberturaAltaDias} dias, Média até {previsao.parametros.coberturaMediaDias} dias. O filtro
-        de horizonte ainda não recalcula nada (60/90 dias exigiriam um modelo por horizonte). Atualizada em:{' '}
-        {new Date(previsao.gerado_em).toLocaleString('pt-BR')}
+        de horizonte ainda não recalcula nada (60/90 dias exigiriam um modelo por horizonte).{' '}
+        {textoAtualizacao(previsao)}
       </p>
     </div>
   );
