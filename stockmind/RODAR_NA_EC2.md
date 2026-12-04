@@ -74,7 +74,7 @@ Mudou alguma dessas funções ou as constantes de `reposicao.py` (no PC):
 cd stockmind
 python scripts/gerar_fixture_reposicao.py     # regera a fixture
 python -m unittest discover -s tests          # inclui a conferência de que a fixture está atualizada
-cd ../backend && npx vitest run tests/reposicaoAoVivo.test.js   # ajuste o JS até passar
+cd .. && npm test -w backend -- tests/reposicaoAoVivo.test.js  # ajuste o JS até passar
 ```
 
 Commite a fixture junto com a mudança. `python scripts/gerar_fixture_reposicao.py --conferir` só confere, sem gravar.
