@@ -20,6 +20,14 @@ SEM GIRO: demanda prevista ~0 (ou grupo sem previsão) nunca gera prioridade
 Alta. Abaixo do mínimo -> "Repor mínimo (X un)"; senão -> "Sem giro: avaliar
 no mix" — mas só se a janela tem pelo menos DIAS_MINIMOS_HISTORICO dias de
 dado real; com menos, é "Dados insuficientes: X dias de histórico" (Baixa).
+
+REGRA DUPLICADA NO BACKEND. backend/src/services/reposicaoAoVivo.js refaz,
+com o estoque e o mínimo lidos do banco na hora, a parte que depende do
+estoque: calcular_reposicao, distribuir_por_participacao, frase_estoque e a
+ordenação dos grupos. A demanda, o giro e o complemento da justificativa
+vêm do JSON. Qualquer mudança nessas funções ou nas constantes abaixo exige
+regerar a fixture de paridade (scripts/gerar_fixture_reposicao.py, ver
+RODAR_NA_EC2.md) e ajustar o JS até o teste do backend passar.
 """
 
 import math
@@ -89,11 +97,29 @@ def repartir_demanda(demanda_grossa, subgrupos_ativos, vendas_janela, vendas_tot
     return demanda, base_usada
 
 
+def parametros_payload(dias_historico):
+    """Bloco "parametros" do JSON. O backend lê daqui os limites que usa no
+    recálculo com o estoque de agora."""
+    return {
+        "coberturaAltaDias": COBERTURA_ALTA_DIAS,
+        "coberturaMediaDias": COBERTURA_MEDIA_DIAS,
+        "horizonteDias": HORIZONTE_DIAS,
+        "janelaParticipacaoMeses": JANELA_PARTICIPACAO_MESES,
+        "diasHistoricoJanela": dias_historico,
+        "diasMinimosHistorico": DIAS_MINIMOS_HISTORICO,
+        "demandaMinimaComGiro": DEMANDA_MINIMA_COM_GIRO,
+    }
+
+
 def calcular_reposicao(estoque, seguranca, demanda, dias_historico=None):
     """demanda None = grupo sem previsão. dias_historico = dias com dado real
     na janela (None = não informado, tratado como suficiente). Retorna
     quantidadeSugerida, coberturaDias, prioridade, acao (texto pronto para a
-    tela) e dadosInsuficientes."""
+    tela) e dadosInsuficientes.
+
+    DUPLICADA em backend/src/services/reposicaoAoVivo.js (recálculo com o
+    estoque de agora). Mudou aqui? Regere a fixture de paridade com
+    scripts/gerar_fixture_reposicao.py e ajuste o JS até o teste passar."""
     if demanda is None or demanda < DEMANDA_MINIMA_COM_GIRO:
         insuficiente = demanda is not None and dias_historico is not None and dias_historico < DIAS_MINIMOS_HISTORICO
         falta = max(0, seguranca - estoque)
@@ -154,9 +180,12 @@ def distribuir_por_participacao(total, vendas_por_id):
     return {i: q for i, q in inteiros.items() if q > 0}
 
 
-def montar_justificativa(
-    nome, estoque, seguranca, demanda, reposicao, confianca, base, vendas_janela_grupo, lacuna=None, dias_historico=None
-):
+def frase_estoque(nome, estoque, seguranca, demanda, reposicao, dias_historico=None):
+    """Parte da justificativa que cita estoque, cobertura e compra. A
+    justificativa do grupo é esta frase + complemento_justificativa; o JSON
+    leva o complemento à parte (justificativaComplemento) para o backend
+    remontar a frase com o estoque de agora.
+    DUPLICADA em backend/src/services/reposicaoAoVivo.js (ver calcular_reposicao)."""
     if demanda is None:
         frase = (f"Grupo {nome}: sem histórico suficiente para prever a demanda. "
                  f"Estoque de {estoque} un, mínimo somado de {seguranca} un.")
@@ -174,6 +203,13 @@ def montar_justificativa(
                  f"Necessidade = demanda + segurança ({seguranca} un) = {necessidade:.0f} un")
         frase += (f"; sugerido comprar {reposicao['quantidadeSugerida']} un." if reposicao["quantidadeSugerida"]
                   else "; o estoque do grupo é suficiente.")
+    return frase
+
+
+def complemento_justificativa(base, vendas_janela_grupo, confianca, lacuna=None):
+    """Parte da justificativa que não depende do estoque (base da repartição,
+    lacuna, confiança). Começa com espaço quando não é vazia."""
+    frase = ""
     if base == BASE_HISTORICO:
         if vendas_janela_grupo > 0:
             frase += (f" Vendas nos últimos {JANELA_PARTICIPACAO_MESES} meses: {vendas_janela_grupo:g} un; para a parte "
@@ -224,6 +260,7 @@ def montar_grupos(
         r = calcular_reposicao(estoque, seguranca, demanda, dias_historico)
         lacuna = next((lacuna_grossa[k] for k in sorted({chave_grossa(s["classe"]) for s in membros}) if k in lacuna_grossa), None)
         vendas_janela_grupo = sum(q for sub, q in vendas_janela.items() if grupo_do_subgrupo(sub) == g)
+        complemento = complemento_justificativa(base_por_grupo[g], vendas_janela_grupo, confianca, lacuna)
         probs = [probabilidade_grossa.get(chave_grossa(s["classe"])) for s in membros]
         probs = [p for p in probs if p is not None]
 
@@ -244,6 +281,8 @@ def montar_grupos(
                 "estoqueAtual": estoque,
                 "estoqueSeguranca": seguranca,
                 "demandaPrevista30d": round(demanda, 1) if demanda is not None else None,
+                # sem arredondar: o backend recalcula compra e cobertura com ela
+                "demandaPrevista30dExata": demanda,
                 "probabilidadeVenda": round(max(probs), 3) if probs else None,
                 "coberturaDias": r["coberturaDias"],
                 "quantidadeSugerida": r["quantidadeSugerida"],
@@ -251,10 +290,8 @@ def montar_grupos(
                 "prioridade": r["prioridade"],
                 "giro": classificar_giro(demanda, tercis, r["dadosInsuficientes"]),
                 "confianca": confianca,
-                "justificativa": montar_justificativa(
-                    nome, estoque, seguranca, demanda, r, confianca, base_por_grupo[g], vendas_janela_grupo, lacuna,
-                    dias_historico,
-                ),
+                "justificativa": frase_estoque(nome, estoque, seguranca, demanda, r, dias_historico) + complemento,
+                "justificativaComplemento": complemento,
                 "skus": [
                     {
                         "id": s["id"],

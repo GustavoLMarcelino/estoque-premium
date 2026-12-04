@@ -120,12 +120,11 @@ from features_producao import (
 )
 from ultima_venda import ultima_venda_historica, ultimas_vendas_historico
 from reposicao import (
-    COBERTURA_ALTA_DIAS,
-    COBERTURA_MEDIA_DIAS,
     DIAS_MINIMOS_HISTORICO,
     HORIZONTE_DIAS,
     JANELA_PARTICIPACAO_MESES,
     montar_grupos,
+    parametros_payload,
 )
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -182,6 +181,7 @@ def carregar_dados_producao(engine):
                 FROM estoque e
                 JOIN marca m ON m.id = e.marca_id
                 WHERE m.ativo = 1
+                ORDER BY e.id
                 """
             ),
             conn,
@@ -439,14 +439,7 @@ def gerar_payload(produtos, movimentos, agora, inicio_producao, sem_excel=False)
         "schema": SCHEMA_JSON,
         "gerado_em": agora.isoformat(),
         "mes_previsto": mes_previsto.strftime("%Y-%m"),
-        "parametros": {
-            "coberturaAltaDias": COBERTURA_ALTA_DIAS,
-            "coberturaMediaDias": COBERTURA_MEDIA_DIAS,
-            "horizonteDias": HORIZONTE_DIAS,
-            "janelaParticipacaoMeses": JANELA_PARTICIPACAO_MESES,
-            "diasHistoricoJanela": dias_historico,
-            "diasMinimosHistorico": DIAS_MINIMOS_HISTORICO,
-        },
+        "parametros": parametros_payload(dias_historico),
         "grupos": grupos,
         "demandaPorCategoria": demanda_por_categoria,
     }
