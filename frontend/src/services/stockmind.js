@@ -4,9 +4,10 @@ import api from "./api";
 // (SCHEMA_JSON). Mude os dois juntos.
 const SCHEMA_ESPERADO = 2;
 
-// Previsão pré-calculada do StockMind (regressão linear), gerada sob demanda
-// pelo script Python na EC2, uma linha por GRUPO de bateria. Leitura:
-// admin-only (backend faz o enforcement).
+// Previsão do StockMind (regressão linear), uma linha por GRUPO de bateria. A
+// demanda vem do JSON gerado sob demanda pelo script Python na EC2; o backend
+// refaz estoque, mínimo e a reposição com o banco de agora (estoqueAoVivo,
+// estoqueLidoEm). Leitura: admin-only (backend faz o enforcement).
 export const StockMindAPI = {
   getPrevisao: async () => {
     const { data } = await api.get("/stockmind/previsao");
@@ -35,4 +36,15 @@ export const EstoqueParadoAPI = {
 export function mensagemErroPrevisao(e) {
   if (e?.code === "SCHEMA_ANTIGO") return e.message;
   return e?.response?.data?.message || "Não foi possível carregar a previsão.";
+}
+
+const dataHora = (iso) => new Date(iso).toLocaleString("pt-BR");
+
+/** Rodapé das telas: a demanda é do dia em que o script rodou; o estoque (e a reposição que
+ *  depende dele) é o de agora quando o backend conseguiu recalcular (estoqueAoVivo). */
+export function textoAtualizacao(previsao) {
+  if (previsao.estoqueAoVivo) {
+    return `Demanda prevista em ${dataHora(previsao.gerado_em)}; estoque e recomendações com o estoque de agora (${dataHora(previsao.estoqueLidoEm)}).`;
+  }
+  return `Atualizada em: ${dataHora(previsao.gerado_em)}`;
 }

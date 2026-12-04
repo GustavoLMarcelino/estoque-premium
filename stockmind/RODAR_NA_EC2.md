@@ -60,6 +60,25 @@ python scripts/serializar_modelos_producao.py --producao
 
 O log mostra o SHA-256 dos dados e dos `.pkl`, os coeficientes e a versão do scikit-learn (tem de ser a 1.9.1 do `requirements.txt`). Registre os hashes no `REFERENCIA_TCC.md`, faça commit dos `.pkl` e, depois do deploy, rode o script (com backup do `previsao_atual.json`). Depois que um período entra no treino ele deixa de servir como holdout.
 
+## Reposição com o estoque de agora (regra duplicada no backend)
+
+O JSON congela a **demanda** prevista do mês. Estoque, mínimo, compra sugerida, cobertura, prioridade, ação, distribuição por SKU e a frase da justificativa que cita o estoque são recalculados pelo backend a cada chamada de `GET /api/stockmind/previsao` (`backend/src/services/reposicaoAoVivo.js`), com o estoque e o `qtd_minima` lidos do banco na hora. Uma entrada ou venda muda a reposição na hora; a demanda só muda quando o script roda de novo. O agrupamento dos SKUs vem do JSON: produto cadastrado depois da última previsão só entra na reposição quando o script rodar.
+
+Para isso o JSON leva, por grupo, `demandaPrevista30dExata` (sem arredondar) e `justificativaComplemento` (a parte da justificativa que não depende do estoque). JSON antigo, sem esses campos, é servido como está (estoque congelado) até o script rodar de novo.
+
+**A regra está em dois lugares.** `calcular_reposicao`, `distribuir_por_participacao`, `frase_estoque` e a ordem dos grupos em `scripts/reposicao.py` estão reescritas em JS no backend. Para as duas não divergirem, há uma fixture de paridade commitada em `backend/tests/fixtures/reposicao-paridade.json`, gerada pelo Python, e o teste do backend (roda no CI) exige que o JS produza exatamente o mesmo. O CI também confere que a fixture commitada é a que o Python de agora gera (`gerar_fixture_reposicao.py --conferir`, só com o `numpy` instalado): no job `fixture-reposicao` do `ci-cd.yml` (PR e push) e no gate do `deploy.yml`, que barra o deploy se ela estiver desatualizada. A suíte de testes Python em si não roda no CI.
+
+Mudou alguma dessas funções ou as constantes de `reposicao.py` (no PC):
+
+```bash
+cd stockmind
+python scripts/gerar_fixture_reposicao.py     # regera a fixture
+python -m unittest discover -s tests          # inclui a conferência de que a fixture está atualizada
+cd .. && npm test -w backend -- tests/reposicaoAoVivo.test.js  # ajuste o JS até passar
+```
+
+Commite a fixture junto com a mudança. `python scripts/gerar_fixture_reposicao.py --conferir` só confere, sem gravar.
+
 ## Estoque parado (cards do Dashboard Inteligente)
 
 `GET /api/stockmind/estoque-parado` calcula, para cada SKU com estoque, os dias desde a venda ou a entrada de compra mais recente. Estoque, custo, última venda e última entrada vêm do banco na hora; só a última venda **antiga** (Excel e livro caixa, por marca + grupo) vem do `previsao_atual.json`, campos `ultimaVendaHistorico` e `ultimaVendaHistoricoNivel` de cada SKU. Rode o script quando entrar SKU novo, para ele receber essa data.

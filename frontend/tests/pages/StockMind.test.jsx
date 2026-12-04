@@ -153,6 +153,37 @@ describe('Recomendações de Reposição (por grupo)', () => {
     render(<RecomendacoesReposicao />);
     expect(await screen.findByText(/formato antigo/)).toBeInTheDocument();
   });
+
+  it('com o estoque recalculado pelo backend, o rodapé separa a data da demanda e a do estoque', async () => {
+    api.get.mockResolvedValue({ data: { ...PREVISAO, estoqueAoVivo: true, estoqueLidoEm: '2026-12-03T15:30:00.000Z' } });
+    render(<RecomendacoesReposicao />);
+    const lido = new Date('2026-12-03T15:30:00.000Z').toLocaleString('pt-BR');
+    expect(await screen.findByText(new RegExp(`Demanda prevista em .*estoque de agora \\(${lido.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`)))
+      .toBeInTheDocument();
+    expect(screen.queryByText(/Atualizada em/)).not.toBeInTheDocument();
+  });
+
+  it('na produção diz que a previsão vem do histórico real', async () => {
+    render(<RecomendacoesReposicao />);
+    expect(await screen.findByText(/a partir do histórico real de vendas/)).toBeInTheDocument();
+  });
+
+  it('no demo não fala em histórico real', async () => {
+    ambiente.demo = true;
+    try {
+      render(<RecomendacoesReposicao />);
+      expect(await screen.findByText(/histórico fictício de vendas do ambiente de demonstração/)).toBeInTheDocument();
+      expect(screen.queryByText(/histórico real/)).not.toBeInTheDocument();
+    } finally {
+      ambiente.demo = false;
+    }
+  });
+
+  it('sem o recálculo (JSON antigo no servidor), o rodapé continua "Atualizada em"', async () => {
+    render(<RecomendacoesReposicao />);
+    expect(await screen.findByText(/Atualizada em:/)).toBeInTheDocument();
+    expect(screen.queryByText(/estoque de agora/)).not.toBeInTheDocument();
+  });
 });
 
 describe('Dashboard Inteligente (por grupo)', () => {
@@ -197,6 +228,16 @@ describe('Dashboard Inteligente (por grupo)', () => {
   it('na produção diz que a previsão vem do histórico real', async () => {
     renderizar();
     expect(await screen.findByText(/a partir do histórico real de vendas/)).toBeInTheDocument();
+  });
+
+  it('com o estoque recalculado pelo backend, o rodapé fala do estoque de agora', async () => {
+    api.get.mockImplementation((url) => Promise.resolve({
+      data: url === '/stockmind/estoque-parado'
+        ? ESTOQUE_PARADO
+        : { ...PREVISAO, estoqueAoVivo: true, estoqueLidoEm: '2026-12-03T15:30:00.000Z' },
+    }));
+    renderizar();
+    expect(await screen.findByText(/Demanda prevista em .*estoque e recomendações com o estoque de agora/)).toBeInTheDocument();
   });
 
   it('no demo não fala em histórico real', async () => {

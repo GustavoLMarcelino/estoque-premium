@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { Sparkles, AlertTriangle, TrendingUp, Boxes } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { StockMindAPI, mensagemErroPrevisao } from '../../services/stockmind';
+import { StockMindAPI, mensagemErroPrevisao, textoAtualizacao } from '../../services/stockmind';
 import { KpiCard, Card, PrioridadeBadge } from './ui';
 import { formatarDemanda } from './formatar';
 import EstoqueParado from './EstoqueParado';
@@ -178,7 +178,7 @@ export default function DashboardInteligente() {
       <EstoqueParado />
 
       <p className="mt-4 text-xs text-slate-400">
-        * Previsão calculada a partir do histórico {ehAmbienteDemo() ? 'fictício de vendas do ambiente de demonstração' : 'real de vendas'}. Atualizada em: {new Date(previsao.gerado_em).toLocaleString('pt-BR')}
+        * Previsão calculada a partir do histórico {ehAmbienteDemo() ? 'fictício de vendas do ambiente de demonstração' : 'real de vendas'}. {textoAtualizacao(previsao)}
       </p>
     </div>
   );

@@ -38,5 +38,22 @@ class EmprestimoDeGarantiaNaoEVendaTest(unittest.TestCase):
         self.assertEqual(str(inicio), "2026-10-10 10:00:00")
 
 
+class ProdutosEmOrdemDeIdTest(unittest.TestCase):
+    def test_produtos_vem_em_ordem_de_id(self):
+        # a ordem dos SKUs desempata a distribuição da compra; o backend
+        # (reposicaoAoVivo.js) desempata do mesmo jeito, pelo id
+        engine = banco_de_teste()
+        with engine.begin() as c:
+            # sem chave primária o SQLite devolve na ordem de inserção: só o ORDER BY põe em ordem de id
+            c.execute(text("DROP TABLE estoque"))
+            c.execute(text(
+                "CREATE TABLE estoque (id INTEGER, produto TEXT, modelo TEXT, qtd_minima INTEGER, em_estoque INTEGER,"
+                " qtd_inicial INTEGER, entradas INTEGER, saidas INTEGER, marca_id INTEGER)"))
+            for i in (9, 1, 4):
+                c.execute(text(f"INSERT INTO estoque VALUES ({i}, 'Moura M50ID', '50AH', 1, NULL, 3, 0, 0, 1)"))
+        produtos, _, _ = gpp.carregar_dados_producao(engine)
+        self.assertEqual(produtos["id"].tolist(), [1, 4, 9])
+
+
 if __name__ == "__main__":
     unittest.main()

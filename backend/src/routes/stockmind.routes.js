@@ -6,12 +6,14 @@ import { prisma } from '../config/prisma.js';
 import {
   calcularEstoqueParado, diaNoFuso, ehExcluidoDoPipeline, nomeCompleto,
 } from '../services/estoqueParado.js';
+import { previsaoPermiteRecalculo, recalcularGrupos, saldoDoEstoque } from '../services/reposicaoAoVivo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// stockmind/ é irmão de backend/ na raiz do repo. /previsao só lê o JSON pré-calculado
+// stockmind/ é irmão de backend/ na raiz do repo. /previsao lê o JSON pré-calculado
 // (gerado sob demanda por stockmind/scripts/gerar_previsao_producao.py, rodando na
-// própria EC2). /estoque-parado lê o banco e junta a última venda antiga desse JSON.
+// própria EC2) e refaz a reposição com o estoque do banco. /estoque-parado lê o banco
+// e junta a última venda antiga desse JSON.
 const STOCKMIND_DIR = path.join(__dirname, '..', '..', '..', 'stockmind');
 // As variáveis de ambiente existem só para os testes apontarem para arquivos temporários.
 const PREVISAO_PATH = process.env.STOCKMIND_PREVISAO_PATH || path.join(STOCKMIND_DIR, 'saida', 'previsao_atual.json');
@@ -20,11 +22,27 @@ const CHEGADAS_PATH = process.env.STOCKMIND_CHEGADAS_PATH || path.join(STOCKMIND
 
 export const stockmindRouter = Router();
 
-/** GET /api/stockmind/previsao — admin-only (montado com requireAdmin no app.js). */
+/** GET /api/stockmind/previsao — admin-only (montado com requireAdmin no app.js). A demanda
+ *  vem do JSON; estoque, mínimo e a reposição que depende deles são refeitos com o banco de
+ *  agora (services/reposicaoAoVivo.js). JSON de versão anterior do script vai como está. */
 stockmindRouter.get('/previsao', async (req, res, next) => {
   try {
-    const conteudo = await readFile(PREVISAO_PATH, 'utf-8');
-    res.type('application/json').send(conteudo);
+    const previsao = JSON.parse(await readFile(PREVISAO_PATH, 'utf-8'));
+    if (!previsaoPermiteRecalculo(previsao)) {
+      return res.json({ ...previsao, estoqueAoVivo: false });
+    }
+    const ids = previsao.grupos.flatMap((g) => g.skus.map((s) => s.id));
+    const produtos = await prisma.estoque.findMany({
+      where: { id: { in: ids }, marca: { ativo: true } },
+      select: { id: true, qtd_minima: true, em_estoque: true, qtd_inicial: true, entradas: true, saidas: true },
+    });
+    const estoqueAgora = new Map(produtos.map((p) => [p.id, { estoque: saldoDoEstoque(p), minimo: p.qtd_minima ?? 0 }]));
+    res.json({
+      ...previsao,
+      grupos: recalcularGrupos(previsao, estoqueAgora),
+      estoqueAoVivo: true,
+      estoqueLidoEm: new Date().toISOString(),
+    });
   } catch (e) {
     if (e.code === 'ENOENT') {
       return res.status(404).json({
