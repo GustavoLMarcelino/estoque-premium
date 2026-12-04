@@ -163,6 +163,22 @@ describe('Recomendações de Reposição (por grupo)', () => {
     expect(screen.queryByText(/Atualizada em/)).not.toBeInTheDocument();
   });
 
+  it('na produção diz que a previsão vem do histórico real', async () => {
+    render(<RecomendacoesReposicao />);
+    expect(await screen.findByText(/a partir do histórico real de vendas/)).toBeInTheDocument();
+  });
+
+  it('no demo não fala em histórico real', async () => {
+    ambiente.demo = true;
+    try {
+      render(<RecomendacoesReposicao />);
+      expect(await screen.findByText(/histórico fictício de vendas do ambiente de demonstração/)).toBeInTheDocument();
+      expect(screen.queryByText(/histórico real/)).not.toBeInTheDocument();
+    } finally {
+      ambiente.demo = false;
+    }
+  });
+
   it('sem o recálculo (JSON antigo no servidor), o rodapé continua "Atualizada em"', async () => {
     render(<RecomendacoesReposicao />);
     expect(await screen.findByText(/Atualizada em:/)).toBeInTheDocument();

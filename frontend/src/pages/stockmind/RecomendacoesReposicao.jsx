@@ -4,6 +4,7 @@ import { Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
 import { StockMindAPI, mensagemErroPrevisao, textoAtualizacao } from '../../services/stockmind';
 import { Card, PrioridadeBadge } from './ui';
 import { formatarDemanda } from './formatar';
+import { ehAmbienteDemo } from '../../utils/ambiente';
 
 const HORIZONTES = [
   { value: 30, label: '30 dias' },
@@ -254,7 +255,7 @@ export default function RecomendacoesReposicao() {
       </Card>
 
       <p className="mt-4 text-xs text-slate-400">
-        * Previsão calculada a partir do histórico real de vendas — janela de 30 dias. A necessidade do grupo é
+        * Previsão calculada a partir do histórico {ehAmbienteDemo() ? 'fictício de vendas do ambiente de demonstração' : 'real de vendas'} — janela de 30 dias. A necessidade do grupo é
         demanda + estoque de segurança (soma dos mínimos); prioridade pela cobertura: Alta abaixo de{' '}
         {previsao.parametros.coberturaAltaDias} dias, Média até {previsao.parametros.coberturaMediaDias} dias. O filtro
         de horizonte ainda não recalcula nada (60/90 dias exigiriam um modelo por horizonte).{' '}
