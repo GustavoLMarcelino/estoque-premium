@@ -50,7 +50,7 @@ const criarMovBat = (body) =>
 const criarMovSom = (body) =>
   request(app).post('/api/movimentacoes-som').set(authAdmin()).send(body);
 const criarPedido = (itens, extra = {}) =>
-  request(app).post('/api/pedido-som').set(authAdmin()).send({ veiculo: 'Teste', itens, ...extra });
+  request(app).post('/api/pedido-som').set(authAdmin()).send({ veiculo: 'Teste', forma_pagamento: 'PIX', itens, ...extra });
 
 /* ------------------------------------------------------------------ */
 

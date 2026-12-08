@@ -213,6 +213,10 @@ export default function PedidoSomForm({ produtos = [], onCreated }) {
         if (!(pct >= 0 && pct <= 100)) { toast.error("A % de comissão do serviço deve ficar entre 0 e 100."); return; }
       }
     }
+    if (!formaPagamento) {
+      toast.error("Selecione a forma de pagamento.");
+      return;
+    }
 
     // Rótulo salvo no pedido — regra única em utils/precos.js, compartilhada
     // com a tela de EDIÇÃO do pedido (Registro). Duplicá-la aqui deixaria as

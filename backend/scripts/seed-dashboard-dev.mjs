@@ -227,11 +227,17 @@ async function run() {
     { veiculo: `${SEED}Strada - dinheiro`, forma_pagamento: 'Dinheiro',
       itens: [{ tipo: 'PRODUTO', produto_id: som.alarme.id, quantidade: 2, valor_unit: 360 }] },
 
-    // SEM forma de pagamento → exercita o aviso âmbar "sem forma".
-    { veiculo: `${SEED}Uno - sem forma`,
+    // SEM forma de pagamento → exercita o aviso âmbar "sem forma". A criação
+    // exige forma, então nasce PIX e a forma é apagada logo abaixo pela edição
+    // (que aceita null) — o mesmo estado de um pedido legado.
+    { veiculo: `${SEED}Uno - sem forma`, forma_pagamento: 'PIX',
       itens: [{ tipo: 'PRODUTO', produto_id: som.falante.id, quantidade: 1, valor_unit: 240 }] },
   ];
-  for (const p of pedidos) await post('/api/pedido-som', p);
+  let semForma;
+  for (const p of pedidos) semForma = await post('/api/pedido-som', p);
+  const limpa = await request(app).put(`/api/pedido-som/${semForma.data.id}`).set(auth)
+    .send({ forma_pagamento: null });
+  if (limpa.status >= 300) throw new Error(`PUT /api/pedido-som → ${limpa.status}: ${limpa.body?.message}`);
   console.log(`· Som: ${pedidos.length} pedidos (só produto, só serviço, misto, dinheiro, sem forma).`);
 
   // Saída avulsa de estoque (modal do Estoque, não pedido): motivo fica null,

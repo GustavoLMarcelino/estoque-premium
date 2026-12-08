@@ -199,12 +199,16 @@ describe('POST /api/pedido-som — parcelas do crédito', () => {
     },
   );
 
-  it('sem forma de pagamento: parcelas fica null (não inventa 1x)', async () => {
-    const res = await criarCom({});
-    expect(res.status).toBe(201);
-    const pedido = await prisma.pedido_som.findUnique({ where: { id: res.body.data.id } });
-    expect(pedido.forma_pagamento).toBeNull();
-    expect(pedido.parcelas).toBeNull();
+  it.each([
+    ['ausente', {}],
+    ['vazia', { forma_pagamento: '' }],
+    ['só espaços', { forma_pagamento: '   ' }],
+    ['null', { forma_pagamento: null }],
+  ])('forma de pagamento %s → 400 e nenhum pedido gravado', async (_rotulo, extra) => {
+    const res = await criarCom(extra);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/forma_pagamento/);
+    expect(await prisma.pedido_som.count()).toBe(0);
   });
 
   it.each([0, 11, -1, 'abc', 2.5])('parcelas inválida (%s) → 400 e nenhum pedido gravado', async (v) => {
@@ -315,6 +319,7 @@ describe('POST /api/pedido-som — produto é só peça; mão de obra vem do ser
   it('pedido só de produtos: total é só peça, sem mão de obra nem comissão', async () => {
     const res = await request(app).post('/api/pedido-som').set(authAdmin()).send({
       veiculo: 'Gol',
+      forma_pagamento: 'PIX',
       itens: [{ tipo: 'PRODUTO', produto_id: produtoId, quantidade: 3, valor_unit: 150 }],
     });
     expect(res.status).toBe(201);
@@ -333,6 +338,7 @@ describe('Baixa de estoque na criação', () => {
   it('dois pedidos do mesmo produto somam as duas baixas', async () => {
     const criar = (quantidade) => request(app).post('/api/pedido-som').set(authAdmin()).send({
       veiculo: 'Gol',
+      forma_pagamento: 'PIX',
       itens: [{ tipo: 'PRODUTO', produto_id: produtoId, quantidade, valor_unit: 150 }],
     });
 
@@ -346,6 +352,7 @@ describe('Baixa de estoque na criação', () => {
   it('mesmo produto repetido no mesmo pedido soma as duas quantidades', async () => {
     const res = await request(app).post('/api/pedido-som').set(authAdmin()).send({
       veiculo: 'Gol',
+      forma_pagamento: 'PIX',
       itens: [
         { tipo: 'PRODUTO', produto_id: produtoId, quantidade: 4, valor_unit: 150 },
         { tipo: 'PRODUTO', produto_id: produtoId, quantidade: 3, valor_unit: 150 },
@@ -359,6 +366,7 @@ describe('Baixa de estoque na criação', () => {
     // e a validação cumulativa continua valendo: 10 no total, 6+5 não cabe.
     const demais = await request(app).post('/api/pedido-som').set(authAdmin()).send({
       veiculo: 'Gol',
+      forma_pagamento: 'PIX',
       itens: [
         { tipo: 'PRODUTO', produto_id: produtoId, quantidade: 2, valor_unit: 150 },
         { tipo: 'PRODUTO', produto_id: produtoId, quantidade: 2, valor_unit: 150 },

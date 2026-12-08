@@ -52,7 +52,7 @@ const criarMovBat = (body) =>
 const criarMovSom = (body) =>
   request(app).post('/api/movimentacoes-som').set(authAdmin()).send(body);
 const criarPedido = (itens, extra = {}) =>
-  request(app).post('/api/pedido-som').set(authAdmin()).send({ veiculo: 'Gol', itens, ...extra });
+  request(app).post('/api/pedido-som').set(authAdmin()).send({ veiculo: 'Gol', forma_pagamento: 'PIX', itens, ...extra });
 
 /** Única linha do diário, com o snapshot já desserializado. */
 async function unicaAuditoria() {

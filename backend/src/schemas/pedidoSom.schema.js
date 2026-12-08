@@ -79,7 +79,9 @@ export const editarPedidoBody = z.object({
 
 export const criarPedidoBody = z.object({
   veiculo: z.string().nullish(),
-  forma_pagamento: z.string().nullish(),
+  // Obrigatória na CRIAÇÃO: pedido sem forma fica sem taxa no dashboard
+  // (vendasSemForma). Na edição segue opcional — há pedidos legados sem forma.
+  forma_pagamento: z.string().trim().min(1),
   // Nº de parcelas do crédito (1–10) — mesma regra da Venda Simples de Baterias
   // (movimentacoes.schema.js). O handler ignora nas formas sem parcelamento.
   parcelas: z.coerce.number().int().min(1).max(10).nullish(),

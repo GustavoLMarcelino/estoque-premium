@@ -227,6 +227,16 @@ describe('PedidoSomForm — o que é enviado ao servidor', () => {
     expect(enviado.itens[0]).toMatchObject({ produto_id: 2, valor_unit: 500 });
   });
 
+  it('sem forma de pagamento o pedido não é enviado', async () => {
+    const user = userEvent.setup();
+    renderizar();
+    await adicionarProduto(user, 'Modulo');
+    await user.click(botaoLancar());
+
+    expect(await screen.findByText('Selecione a forma de pagamento.')).toBeInTheDocument();
+    expect(PedidoSomAPI.criar).not.toHaveBeenCalled();
+  });
+
   it('parcelas acima de 10 são enviadas como 10', async () => {
     const user = userEvent.setup();
     renderizar();
@@ -245,6 +255,7 @@ describe('PedidoSomForm — o que é enviado ao servidor', () => {
     const user = userEvent.setup();
     renderizar();
     const { valor } = await adicionarProduto(user, 'Autofalante');
+    await user.selectOptions(forma(), 'PIX');
     await user.click(botaoLancar());
 
     expect(await screen.findByText('Estoque insuficiente de "Autofalante - A6".')).toBeInTheDocument();
